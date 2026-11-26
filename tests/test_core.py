@@ -46,6 +46,39 @@ def test_florida_nested_json():
     assert notice.description == "Replace two flush valves. Today."
 
 
+def test_florida_award_is_closed_even_when_portal_end_is_later():
+    notice = normalize({
+        "advertisementId": 16616,
+        "title": "Bennett Lochinvar Boiler #2 Replacement",
+        "status": "OPEN",
+        "type": "Invitation to Bid",
+        "closeDate": "2027-02-01T20:00:00.000+00:00",
+        "responseDate": "2026-08-27T19:00:00.000+00:00",
+        "docs": [{"fileName": "ITB-27-002B- Notice of Intent to Award.pdf"}],
+    })
+    assert notice.closed is True
+    assert notice.deadline_at == datetime(2026, 8, 27, 19, 0)
+    assert "Aug 27, 2026, 3:00 PM ET" in notice.facts
+
+
+def test_florida_open_bid_keeps_portal_end_and_site_visit():
+    notice = normalize({
+        "advertisementId": 17277,
+        "title": "Citrus CHD Janitorial Services",
+        "status": "OPEN",
+        "type": "Invitation to Bid",
+        "agencyAdNumber": "DOH26-007",
+        "closeDate": "2026-12-28T20:30:00.000+00:00",
+        "responseDate": "2026-12-14T19:30:00.000+00:00",
+        "docs": [{"fileName": "DOH26-007 ITB Addendum 4.pdf"}],
+    })
+    assert notice.closed is False
+    assert notice.deadline_at == datetime(2026, 12, 28, 20, 30)
+    assert notice.deadline_text == "Dec 28, 2026, 3:30 PM ET"
+    assert "mandatory site visit" in notice.facts
+    assert "Addendum 4" in notice.facts
+
+
 def test_austin_html():
     html = """
     <div class="well parent">

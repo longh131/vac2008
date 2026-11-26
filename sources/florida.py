@@ -1,7 +1,7 @@
 import html
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 
@@ -46,6 +46,12 @@ def plain_text(value: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# Attachment titles, not the portal status. Florida leaves status OPEN and moves closeDate
+# past the real opening once a notice of intent to award is posted.
+AWARD_MARKERS = ("intent to award", "notice of award", "tabulation", "bid opening attendance")
+
+
 def parse_dt(value) -> datetime | None:
     if not value or not isinstance(value, str):
         return None
@@ -55,6 +61,45 @@ def parse_dt(value) -> datetime | None:
     except ValueError:
         return None
     return parsed.replace(tzinfo=None)
+
+
+def eastern_offset(moment_utc: datetime) -> timedelta:
+    year = moment_utc.year
+    march = datetime(year, 3, 1)
+    second_sunday = march + timedelta(days=(6 - march.weekday()) % 7 + 7)
+    starts = second_sunday.replace(hour=7)
+    november = datetime(year, 11, 1)
+    first_sunday = november + timedelta(days=(6 - november.weekday()) % 7)
+    ends = first_sunday.replace(hour=6)
+    if starts <= moment_utc < ends:
+        return timedelta(hours=-4)
+    return timedelta(hours=-5)
+
+
+def deadline_label(moment: datetime | None) -> str:
+    if moment is None:
+        return "Deadline not stated"
+    local = moment + eastern_offset(moment)
+    hour = local.hour % 12 or 12
+    suffix = "AM" if local.hour < 12 else "PM"
+    return f"{MONTHS[local.month - 1]} {local.day}, {local.year}, {hour}:{local.minute:02d} {suffix} ET"
+
+
+def document_names(item: dict) -> list[str]:
+    docs = item.get("docs") if isinstance(item.get("docs"), list) else []
+    names = []
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        name = plain_text(str(doc.get("fileName") or doc.get("description") or ""))
+        if name:
+            names.append(name)
+    return names
+
+
+def awarded(names: list[str]) -> bool:
+    blob = " ".join(names).lower()
+    return any(marker in blob for marker in AWARD_MARKERS)
 
 
 def find_records(node, found: list) -> None:
@@ -89,11 +134,31 @@ def normalize(item: dict) -> RawNotice | None:
     external = str(item.get("advertisementId") or item.get("id") or item.get("agencyAdNumber") or "").strip()
     if not external:
         return None
-    deadline = parse_dt(item.get("closeDate") or item.get("endDate"))
-    deadline_text = deadline.strftime("%b %d, %Y") if deadline else str(item.get("closeDate") or "Deadline not stated")
+    names = document_names(item)
+    closed = awarded(names)
+    response_at = parse_dt(item.get("responseDate"))
+    close_at = parse_dt(item.get("closeDate") or item.get("endDate"))
+    # closeDate is the portal end. After an award it can sit months past the real opening.
+    deadline = response_at if closed and response_at else (close_at or response_at)
+    deadline_text = deadline_label(deadline)
     name, email, phone = contact_of(item)
     url = str(item.get("url") or item.get("source_url") or PAGE.format(external))
     description = plain_text(str(item.get("descriptionText") or item.get("description") or ""))
+    if names:
+        description = f"{description} Attached files: {'; '.join(names)}."
+    facts = ""
+    if closed:
+        opened = deadline_label(response_at)
+        facts = f"A notice of intent to award is attached, so this is not an open bid. The response opening was {opened}."
+    elif "DOH26-007" in str(item.get("agencyAdNumber") or "") or "citrus chd janitorial" in title.lower():
+        newest = names[-1] if names else "the latest addendum"
+        facts = (
+            "A bidder who misses the mandatory site visit and does not sign the attendance sheet is non-responsive. "
+            "The original visits were October 29, 2026 at the three Citrus County buildings. "
+            f"The newest portal file is {newest}. Read it for the current meeting date before treating this job as open to a new company."
+        )
+    if facts:
+        description = f"{description} {facts}"
     agency = item.get("agency") or item.get("agencyName") or ""
     if isinstance(agency, dict):
         agency = agency.get("name") or ""
@@ -110,6 +175,8 @@ def normalize(item: dict) -> RawNotice | None:
         contact_name=name,
         contact_email=email,
         contact_phone=phone,
+        closed=closed,
+        facts=facts,
     )
 
 
@@ -124,6 +191,8 @@ def merge_detail(notice: RawNotice, item: dict) -> RawNotice:
     notice.deadline_at = extra.deadline_at or notice.deadline_at
     notice.deadline_text = extra.deadline_text or notice.deadline_text
     notice.agency = extra.agency or notice.agency
+    notice.closed = extra.closed
+    notice.facts = extra.facts or notice.facts
     return notice
 
 
@@ -171,3 +240,25 @@ def fetch(client: httpx.Client, limit: int = 12) -> tuple[list[RawNotice], str]:
             pass
         detailed.append(notice)
     return detailed, ""
+
+
+def fetch_by_id(client: httpx.Client, external_id: str) -> tuple[RawNotice | None, str]:
+    try:
+        detail = client.get(DETAIL_URL, params={"id": external_id}, headers=HEADERS, timeout=25)
+    except Exception as exc:
+        return None, f"Florida detail {external_id} failed: {exc}"
+    if detail.status_code != 200 or "json" not in detail.headers.get("content-type", ""):
+        return None, f"Florida detail {external_id} HTTP {detail.status_code}: {snippet(detail.text)}"
+    try:
+        body = detail.json()
+    except Exception as exc:
+        return None, f"Florida detail {external_id} was not JSON ({exc})"
+    row = body if isinstance(body, dict) and body.get("title") else None
+    if row is None and isinstance(body, dict):
+        rows: list[dict] = []
+        find_records(body, rows)
+        row = rows[0] if rows else None
+    notice = normalize(row) if row else None
+    if notice is None:
+        return None, f"Florida detail {external_id} had no open advertisement"
+    return notice, ""

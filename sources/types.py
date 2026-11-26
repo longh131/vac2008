@@ -16,3 +16,5 @@ class RawNotice:
     contact_name: str = ""
     contact_email: str = ""
     contact_phone: str = ""
+    closed: bool = False
+    facts: str = ""

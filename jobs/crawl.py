@@ -11,6 +11,7 @@ from app.services import text_hash
 from sources.austin import attach_contact
 from sources.austin import fetch as fetch_austin
 from sources.florida import fetch as fetch_florida
+from sources.florida import fetch_by_id as fetch_florida_id
 from sources.types import RawNotice
 
 UA = "VendorAccessClub/1.0 (+https://vac2008.com; public procurement summary)"
@@ -46,7 +47,7 @@ def save_notice(db: Session, notice: RawNotice, run: CrawlRun) -> None:
         Opportunity.source_key == notice.source_key,
         Opportunity.external_id == notice.external_id,
     ))
-    if too_big(notice):
+    if too_big(notice) and not notice.closed:
         if existing and existing.status == "active":
             existing.status = "hidden"
             existing.updated_at = datetime.utcnow()
@@ -62,8 +63,10 @@ def save_notice(db: Session, notice: RawNotice, run: CrawlRun) -> None:
         if notice.contact_phone:
             existing.contact_phone = notice.contact_phone[:80]
         existing.updated_at = datetime.utcnow()
-        if notice.deadline_at and notice.deadline_at < datetime.utcnow() and existing.status == "active":
+        if notice.closed or (notice.deadline_at and notice.deadline_at < datetime.utcnow() and existing.status == "active"):
             existing.status = "expired"
+        if notice.facts and notice.facts not in (existing.summary_plain or ""):
+            existing.summary_plain = f"{existing.summary_plain.rstrip()}\n\n{notice.facts}"
         if existing.status == "active" and existing.fit_score < 60:
             existing.status = "hidden"
         run.updated += 1
@@ -76,10 +79,13 @@ def save_notice(db: Session, notice: RawNotice, run: CrawlRun) -> None:
     email = notice.contact_email
     phone = notice.contact_phone
     status = "active"
-    if notice.deadline_at and notice.deadline_at.date() < datetime.utcnow().date():
+    if notice.closed or (notice.deadline_at and notice.deadline_at.date() < datetime.utcnow().date()):
         status = "expired"
     elif too_big(notice) or card["fit_score"] < 60:
         status = "hidden"
+    summary = card["summary_plain"]
+    if notice.facts and notice.facts not in summary:
+        summary = f"{summary.rstrip()}\n\n{notice.facts}"
     values = dict(
         source_url=notice.source_url,
         state=notice.state,
@@ -90,7 +96,7 @@ def save_notice(db: Session, notice: RawNotice, run: CrawlRun) -> None:
         estimated_budget=card["estimated_budget"],
         deadline_at=notice.deadline_at,
         deadline_text=notice.deadline_text[:120],
-        summary_plain=card["summary_plain"],
+        summary_plain=summary,
         fit_score=card["fit_score"],
         fit_reason=card["fit_reason"],
         contact_name=notice.contact_name[:200],
@@ -129,11 +135,26 @@ def run_crawl(db: Session) -> CrawlRun:
                 notices, error = fetcher(client)
                 if error:
                     errors.append(error)
+                if fetcher is fetch_florida:
+                    seen = {notice.external_id for notice in notices}
+                    stale_ids = db.scalars(select(Opportunity.external_id).where(
+                        Opportunity.source_key == "fl_vbs",
+                        Opportunity.status == "active",
+                    )).all()
+                    for external_id in list(stale_ids)[:20]:
+                        if external_id in seen:
+                            continue
+                        time.sleep(1)
+                        extra, detail_error = fetch_florida_id(client, external_id)
+                        if detail_error:
+                            errors.append(detail_error)
+                        elif extra:
+                            notices.append(extra)
                 for notice in notices:
-                    if too_big(notice):
+                    if notice.closed or too_big(notice):
                         save_notice(db, notice, run)
                 db.commit()
-                picked = rank([notice for notice in notices if not too_big(notice)], 12)
+                picked = rank([notice for notice in notices if not notice.closed and not too_big(notice)], 12)
                 run.found += len(picked)
                 for notice in picked:
                     if notice.source_key == "austin_tx":

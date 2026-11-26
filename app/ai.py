@@ -84,7 +84,9 @@ def enrich(notice) -> dict:
         "summary_plain is 3 to 5 plain sentences: the work, what must be delivered, and the hard part. "
         "fit_score is an integer 1-100 for a 1 to 10 person shop. "
         "bid_email_draft is an English email with [Your Name], [Your Company], and [Your Phone]. "
-        "Do not invent a dollar amount, email, or phone. Use Not Disclosed when the budget is missing."
+        "Do not invent a dollar amount, email, or phone. Use Not Disclosed when the budget is missing. "
+        "If the text says a notice of intent to award is attached, say the bid is closed and set fit_score to 30 or below. "
+        "If the text says missing a site visit makes a bidder non-responsive, put that in summary_plain."
     )
     url = settings.deepseek_base_url.rstrip("/") + "/chat/completions"
     payload = {
