@@ -150,3 +150,43 @@ def test_fallback_does_not_invent_budget():
     card = fallback_card(notice)
     assert card["estimated_budget"] == "Not Disclosed"
     assert "[Your Company]" in card["bid_email_draft"]
+
+
+def test_login_email_rejects_rfc_junk():
+    from app.mailer import valid_login_email
+
+    assert valid_login_email("owner@example.com")
+    assert valid_login_email("pat.smith@poshmaid.com")
+    assert not valid_login_email("greg.or.y..br.ownlee@gmail.com")
+    assert not valid_login_email(".lead@gmail.com")
+    assert not valid_login_email("trail.@gmail.com")
+    assert not valid_login_email("nobody@localhost")
+    assert not valid_login_email("a@" + "x" * 250 + ".com")
+
+
+def test_smtp_5xx_is_blocked_and_450_is_tempfail():
+    from app.mailer import classify_smtp
+
+    assert classify_smtp(552) == "blocked"
+    assert classify_smtp(553) == "blocked"
+    assert classify_smtp(554) == "blocked"
+    assert classify_smtp(450) == "tempfail"
+    assert classify_smtp(None) == "error"
+
+
+def test_sign_in_headers_keep_url_intact():
+    from app.mailer import _build_message
+
+    link = "https://vac2008.com/auth/verify?token=" + ("Ab_12-" * 20)
+    message = _build_message(
+        "owner@example.com",
+        "Your Vendor Access Club sign-in link",
+        "Sign in with this link. It expires in 30 minutes.\n\n" + link + "\n",
+        None,
+    )
+    raw = message.as_string()
+    assert "Date:" in raw
+    assert "Message-ID:" in raw
+    assert "Reply-To:" in raw
+    assert "Vendor Access Club" in raw
+    assert link in raw

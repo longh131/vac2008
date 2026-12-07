@@ -6,6 +6,55 @@
 
 每轮先读网站，再决定发不发。没有合格的标，就一封不发、一条不写，并向用户报告原因。
 
+## 工作目录与分工（2026-12-07 起）
+
+交换目录：`C:\Users\yyhy0\Desktop\vac2008`
+
+- **Cursor：统筹、编程、定规则。** 改网站代码（`app/`、`jobs/`、`sources/`、`tests/`），并维护本任务书。**不得改** `外联记录.md`。
+- **Hermes：执行、运营、反馈。** 发信、查 Sent、查退信、追加账本、把运行中的问题写进账本。**只读本任务书，不得改、不得覆盖。** 不改代码，不发明新渠道，不改额度。
+- **唯一任务书：** `C:\Users\yyhy0\Desktop\vac2008\hermes-外联任务.md`（Cursor 写入，Hermes 只读）。
+- **唯一账本：** `C:\Users\yyhy0\Desktop\vac2008\外联记录.md`（Hermes 追加，Cursor 只读）。
+- 项目 `docs/` 里的同名文件是备份，不要当主文件用。
+- SMTP 密码只从 `C:\web\vac2008.com\.env` 的 `SMTP_PASSWORD` 读，不写进任何 md。
+- 模型报 `402` 或余额不足：本轮停止，记「未运行」，不要换通道硬发。
+- 电脑休眠或 Hermes 没开：不补发。
+
+## 暂停到何时
+
+**外联仍暂停。** 恢复前各轮（含 2026-12-07 周一、2026-12-10 周四）一律记「本轮未发送：等待站内限流代码上线」。
+
+DNS 现状（2026-12-07 公网核对）：
+
+- SPF：已有 `v=spf1 include:spf.qiye.aliyun.com -all`
+- DKIM：已发布 `default._domainkey` TXT（`v=DKIM1; k=rsa; p=...`），企业邮箱后台验证通过
+- DMARC：已发布 `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:contact@vac2008.com`
+
+恢复外联的条件（剩下两条都满足才发）：
+
+1. ~~用户发布 DKIM~~ **已完成。**
+2. 用户确认线上已部署带登录校验和限流的代码。
+3. 本任务书这里改成「外联恢复」，或用户明确说「可以恢复外联」。
+
+未恢复之前，定时任务可以触发，但只读站、读账本、读 Sent，**一封不发**。
+
+DNS（Cursor 做不了，用户已完成）：
+
+- SPF、DKIM、DMARC 均已发布。不要改成 `p=quarantine` 或 `p=reject`。不要新开 `mail.vac2008.com` 分域。
+
+外联信也要带 `Date`、`Message-ID`、`Reply-To`、显示名 Kenny Long，链接单独一行，并加 `List-Unsubscribe`（可写 `mailto:contact@vac2008.com?subject=unsubscribe`）。
+
+## 每轮开始先做
+
+1. 读唯一账本。
+2. 查发件箱 Sent 和收件箱退信。Sent 里有、账本没有的，补进账本后再决定。
+3. 5xx / 552 / 553 / 554 的地址永久不再发。450 最多再试 2 次，仍失败就本轮跳过，不要连发。
+4. 下面黑名单 90 天内不发（至 **2027-02-24**）：
+   - clients@poshmaid.com（11-25 与 11-26 各一封）
+   - info@happycouplescleaningservice.com（11-25 与 11-26 各一封）
+   - CranesCoolingDaytona@gmail.com（11-25，对应已授标 /16）
+   - office@dgmeyer.com（11-25，对应已授标 /16）
+5. `/16` 永远不发。`/25` 永远不发。
+
 ## 一次性配置
 
 - 发件人姓名：Kenny Long
@@ -58,35 +107,35 @@ Facebook、Reddit、Nextdoor、LinkedIn 都不提供密码。只用用户已经�
 6. 佛州公告要打开官方文件核对。门户上的关闭日经常是合同预计生效日，不是递标日。Pine Hills 草坪标（/opportunities/25）密封标截止日期是 2026-11-06，网站上的 12 月 1 日是生效日。这条永远不发。
 7. 摘要和官方文件不一致时，以官方文件为准。对不上就跳过，并告诉用户网站日期可能过时。
 
-当前可以拿来写的只有核对后仍然开放的这两类：
+当前可以拿来写的，以官方文件为准，不以页面旧日期为准：
 
-- 保洁：Citrus 县卫生局三栋楼，/opportunities/18，页面日期 2026-12-17
-- 锅炉：代托纳海滩退伍军人护理院更换 Lochinvar 锅炉，/opportunities/16，页面日期 2027-02-01
+- 保洁：Citrus 县卫生局三栋楼，/opportunities/18。官方截止 **2026-12-28 15:30 EST**（Addendum 4）。不参加强制现场会并签字即视为不响应。
+- 锅炉：代托纳海滩退伍军人护理院更换 Lochinvar 锅炉，/opportunities/16。**已截止并授标**（NOIA 2026-09-09 授予 NRG Hub Inc. / CA Mechanical）。页面上的 2027-02-01 不是递标日。**永远不发。**
 
-官方文件若显示已截止，这两条也不发。
+官方文件若显示已截止，那一条也不发。已发出的记录只看唯一账本 `C:\Users\yyhy0\Desktop\vac2008\外联记录.md`。
 
 ## 找谁
 
 只找招标所在都市圈、而且网站上写明在做同一种活的 1 到 10 人公司。
 
 - Citrus 保洁标只找 Citrus、水晶河、因弗内斯一带、页面写明做商业或诊所保洁的店。只做住宅的不发。
-- 代托纳锅炉标只找代托纳一带、页面写明做暖通、水管或锅炉的店。
+- 代托纳锅炉标已授标，不再找暖通/水管店。
 - 奥斯汀家用空调店不对空压机标，不写进名单。
 
 邮箱只采用该公司自己网站上印出的地址。名录站、点评站、猜出来的 firstname@公司域名，都不用。页面只有电话就记为“只有电话”并跳过。
 
-第一轮不要重新搜名单。先复核上面两条标，仍开放才发给这 4 个已经核对过的地址，每轮 2 封：
+这 4 个地址在 2027-02-24 前一律不发（11-25 Sent 已有记录，其中两家 11-26 又发过一次）：
 
-- Patricia，Poshmaid，clients@poshmaid.com，对应 /opportunities/18
-- Happy Couple's Cleaning Service，info@happycouplescleaningservice.com，对应 /opportunities/18
-- Caleb，Crane PHC，CranesCoolingDaytona@gmail.com，对应 /opportunities/16
-- Steven，D.G. Meyer，office@dgmeyer.com，对应 /opportunities/16
+- Patricia，Poshmaid，clients@poshmaid.com
+- Happy Couple's Cleaning Service，info@happycouplescleaningservice.com
+- Caleb，Crane PHC，CranesCoolingDaytona@gmail.com（/16 已授标，过了冷却期也不发）
+- Steven，D.G. Meyer，office@dgmeyer.com（/16 已授标，过了冷却期也不发）
 
-这 4 封发出已满 4 天且没有退信，才允许按同样规则另找最多 2 家。找不到合格的店就少发，不准凑满 4 封。
+恢复外联之后，只可另找 Citrus 商业保洁店，每轮最多 2 家，且不在上述名单里。找不到就少发，不准凑满额度，也不准改去发 /16。
 
 ## 邮件
 
-用上面的 SMTP 发出。每封只有一个收件人，不密送，不抄送。发件人显示 contact@vac2008.com。登录失败或退信就停，不要换账号重试。英文。主题写具体工程和地点，不用 government bids、opportunity、newsletter。
+用上面的 SMTP 发出。每封只有一个收件人，不密送，不抄送。发件人显示名 Kenny Long，地址 contact@vac2008.com。登录失败或退信就停，不要换账号重试。英文。主题写具体工程和地点，不用 government bids、opportunity、newsletter。每封补 Date、Message-ID、Reply-To，摘要链接单独一行，加 List-Unsubscribe。
 
 每封都要改两处，禁止整段复制：
 

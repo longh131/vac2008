@@ -2,9 +2,11 @@ import hashlib
 import hmac
 import json
 import re
+import uuid
 
 from fastapi.testclient import TestClient
 
+from app.limits import reset as reset_limits
 from app.main import app
 
 client = TestClient(app)
@@ -29,6 +31,7 @@ def test_sitemap_lists_real_bids():
 
 
 def test_paywall_then_member_unlock(monkeypatch):
+    reset_limits()
     monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: "smtp-not-configured")
     home = client.get("/").text
     match = re.search(r'href="/opportunities/(\d+)"', home)
@@ -64,3 +67,35 @@ def test_webhook_rejects_bad_signature():
     # The example secret is treated as unset, so a valid-looking signature still waits for a real secret.
     waiting = client.post("/webhooks/lemonsqueezy", content=body, headers={"x-signature": signature})
     assert waiting.status_code == 400
+
+
+def test_login_rejects_consecutive_dots(monkeypatch):
+    reset_limits()
+    sent = []
+    monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: sent.append(args) or "sent")
+    page = client.post("/login", data={"email": "greg.or.y..br.ownlee@gmail.com"})
+    assert page.status_code == 200
+    assert "Enter a real email address" in page.text
+    assert sent == []
+
+
+def test_login_reuses_link_within_fifteen_minutes(monkeypatch):
+    reset_limits()
+    sent = []
+    monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: sent.append(1) or "smtp-not-configured")
+    email = f"reuse-{uuid.uuid4().hex[:12]}@example.com"
+    first = client.post("/login", data={"email": email})
+    second = client.post("/login", data={"email": email})
+    assert len(sent) == 1
+    assert first.text.count("/auth/verify?token=") >= 1
+    assert second.text.count("/auth/verify?token=") >= 1
+
+
+def test_login_ip_limit(monkeypatch):
+    reset_limits()
+    monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: "smtp-not-configured")
+    for index in range(5):
+        page = client.post("/login", data={"email": f"limit{index}@example.com"})
+        assert "Too many sign-in attempts" not in page.text
+    blocked = client.post("/login", data={"email": "limit5@example.com"})
+    assert "Too many sign-in attempts" in blocked.text

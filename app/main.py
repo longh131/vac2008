@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.mailer import read_unsub_token, send_mail
+from app.limits import client_ip, remember_link, reuse_link, too_many_from_ip
+from app.mailer import block_email, is_blocked, read_unsub_token, send_mail, valid_login_email
 from app.models import CrawlRun, EmailLog, Favorite, LoginToken, Opportunity, Setting, Subscription, User
 from app.services import CATEGORIES, is_member, preview_draft, retire_expired
 
@@ -168,9 +169,21 @@ def create_app() -> FastAPI:
     @app.post("/login")
     def login_post(request: Request, email: str = Form(...)):
         db = _db(request)
+        if too_many_from_ip(client_ip(request)):
+            _flash(request, "Too many sign-in attempts. Try again in an hour.")
+            return RedirectResponse("/login", status_code=303)
         email = email.strip().lower()
-        if "@" not in email:
+        if not valid_login_email(email):
             _flash(request, "Enter a real email address.")
+            return RedirectResponse("/login", status_code=303)
+        if is_blocked(db, email):
+            _flash(request, "We could not send the email. Try a different address.")
+            return RedirectResponse("/login", status_code=303)
+        reused = reuse_link(email)
+        if reused:
+            if settings.debug:
+                request.session["dev_link"] = f"/auth/verify?token={reused}"
+            _flash(request, "Check your inbox for the sign-in link.")
             return RedirectResponse("/login", status_code=303)
         user = db.scalar(select(User).where(User.email == email))
         if not user:
@@ -178,6 +191,14 @@ def create_app() -> FastAPI:
             db.add(user)
             db.commit()
             db.refresh(user)
+        recent = db.scalar(select(LoginToken).where(
+            LoginToken.user_id == user.id,
+            LoginToken.used_at.is_(None),
+            LoginToken.expires_at > datetime.utcnow() + timedelta(minutes=15),
+        ))
+        if recent:
+            _flash(request, "Check your inbox for the sign-in link.")
+            return RedirectResponse("/login", status_code=303)
         token = secrets.token_urlsafe(32)
         db.add(LoginToken(
             user_id=user.id,
@@ -185,20 +206,29 @@ def create_app() -> FastAPI:
             expires_at=datetime.utcnow() + timedelta(minutes=30),
         ))
         db.commit()
-        link = f"https://{settings.domain}/auth/verify?token={token}"
-        if settings.debug:
-            link = f"/auth/verify?token={token}"
+        public_link = f"https://{settings.domain}/auth/verify?token={token}"
+        link = f"/auth/verify?token={token}" if settings.debug else public_link
+        body = (
+            "Sign in with this link. It expires in 30 minutes.\n\n"
+            f"{public_link}\n"
+        )
         try:
-            result = send_mail(email, "Your Vendor Access Club sign-in link", f"Sign in: {link}\nThis link expires in 30 minutes.\n")
+            result = send_mail(email, "Your Vendor Access Club sign-in link", body)
         except Exception:
             result = "error"
-        if result != "sent" and settings.debug:
+        if result == "blocked":
+            block_email(db, email, "smtp-5xx")
+            db.commit()
+            _flash(request, "We could not send the email. Try a different address.")
+            return RedirectResponse("/login", status_code=303)
+        remember_link(email, token)
+        if result == "sent":
+            _flash(request, "Check your inbox for the sign-in link.")
+        elif settings.debug:
             request.session["dev_link"] = link
             _flash(request, "Email is not set up yet. Use the sign-in link on this page.")
-        elif result != "sent":
-            _flash(request, "We could not send the email. Try again after mail is configured.")
         else:
-            _flash(request, "Check your inbox for the sign-in link.")
+            _flash(request, "We could not send the email. Try again in a few minutes.")
         return RedirectResponse("/login", status_code=303)
 
     @app.get("/auth/verify")

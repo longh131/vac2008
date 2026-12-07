@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.mailer import send_mail, unsub_token
+from app.mailer import block_email, is_blocked, send_mail, unsub_token
 from app.models import EmailLog, Opportunity, Subscription, User
 from app.services import is_member
 
@@ -32,21 +32,34 @@ def run_digest(db: Session) -> str:
         ))
         if already:
             continue
+        if is_blocked(db, user.email):
+            continue
         base = f"https://{get_settings().domain}"
         lines = [f"- {item.title_clean} ({item.state}, {item.category}) {base}/opportunities/{item.id}" for item in notices]
         token = unsub_token(user.id)
+        unsub = f"{base}/unsubscribe?token={token}"
         body = (
             "Today's small government jobs in Texas and Florida:\n\n"
             + "\n".join(lines)
-            + f"\n\nUnsubscribe: {base}/unsubscribe?token={token}\n"
+            + f"\n\nUnsubscribe:\n{unsub}\n"
         )
         try:
-            status = send_mail(user.email, "Vendor Access Club — today's jobs", body)
+            status = send_mail(
+                user.email,
+                "Vendor Access Club — today's jobs",
+                body,
+                extra_headers={
+                    "List-Unsubscribe": f"<{unsub}>",
+                    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+                },
+            )
         except Exception as exc:
             status = "error"
             detail = str(exc)[:500]
         else:
             detail = ""
+            if status == "blocked":
+                block_email(db, user.email, "digest-5xx")
         db.add(EmailLog(user_id=user.id, kind="digest", sent_on=today, status=status, detail=detail))
         db.commit()
         sent += 1
