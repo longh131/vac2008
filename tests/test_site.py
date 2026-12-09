@@ -4,12 +4,46 @@ import json
 import re
 import uuid
 
+from datetime import datetime, timedelta
+
 from fastapi.testclient import TestClient
 
+from app.db import SessionLocal
 from app.limits import reset as reset_limits
 from app.main import app
+from app.models import Opportunity
 
 client = TestClient(app)
+
+
+def live_notice_id() -> int:
+    db = SessionLocal()
+    try:
+        row = Opportunity(
+            source_key="test",
+            external_id=f"test-{uuid.uuid4().hex[:10]}",
+            source_url="https://example.com/bid",
+            state="TX",
+            city_or_agency="City of Test",
+            category="Cleaning & Janitorial",
+            title_raw="Office nightly cleaning",
+            title_clean="Office nightly cleaning",
+            deadline_at=datetime.utcnow() + timedelta(days=21),
+            deadline_text="Jan 1, 2027",
+            summary_plain="Clean one small office two nights a week.",
+            fit_score=80,
+            contact_email="buyer@city.example",
+            contact_phone="512-555-0100",
+            bid_email_draft="Subject: Bid\n\nHello buyer@city.example\nCall 512-555-0100\nMore secret lines",
+            status="active",
+            ai_status="ok",
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row.id
+    finally:
+        db.close()
 
 
 def test_home_hides_expired_sample():
@@ -17,26 +51,23 @@ def test_home_hides_expired_sample():
     assert page.status_code == 200
     assert "Expired sample" not in page.text
     assert "purchasing@" not in page.text
-    if "City of Austin" in page.text or "Department of" in page.text:
-        assert "Replace the library" not in page.text
-    else:
-        assert "Replace the library" in page.text
+    assert "Replace the library" not in page.text
+    assert "Nightly cleaning for a small county office" not in page.text
 
 
 def test_sitemap_lists_real_bids():
     page = client.get("/sitemap.xml")
     assert page.status_code == 200
-    assert "/opportunities/" in page.text
     assert "sample" not in page.text
+    item_id = live_notice_id()
+    listed = client.get("/sitemap.xml")
+    assert f"/opportunities/{item_id}" in listed.text
 
 
 def test_paywall_then_member_unlock(monkeypatch):
     reset_limits()
     monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: "smtp-not-configured")
-    home = client.get("/").text
-    match = re.search(r'href="/opportunities/(\d+)"', home)
-    assert match
-    item_id = match.group(1)
+    item_id = live_notice_id()
     locked = client.get(f"/opportunities/{item_id}")
     assert "Original posting" not in locked.text
     assert "Unlock for $" in locked.text

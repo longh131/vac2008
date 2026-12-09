@@ -87,7 +87,7 @@ def create_app() -> FastAPI:
     def detail(request: Request, item_id: int):
         db = _db(request)
         item = db.get(Opportunity, item_id)
-        if not item or item.status == "deleted":
+        if not item or item.status == "deleted" or item.source_key == "seed":
             raise HTTPException(404)
         user = _user(request, db)
         member = _member(db, user)
@@ -495,7 +495,10 @@ def _checkout(db: Session, user: User | None) -> str:
 
 def _listing(db: Session, state: str, category: str, q: str, page: int = 1):
     retire_expired(db)
-    stmt = select(Opportunity).where(Opportunity.status == "active").where(
+    stmt = select(Opportunity).where(
+        Opportunity.status == "active",
+        Opportunity.source_key != "seed",
+    ).where(
         or_(Opportunity.deadline_at.is_(None), Opportunity.deadline_at >= datetime.utcnow())
     )
     if state in {"TX", "FL"}:
@@ -505,12 +508,6 @@ def _listing(db: Session, state: str, category: str, q: str, page: int = 1):
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Opportunity.title_clean.ilike(like), Opportunity.summary_plain.ilike(like), Opportunity.city_or_agency.ilike(like)))
-    real = db.scalar(select(func.count()).select_from(Opportunity).where(
-        Opportunity.status == "active",
-        Opportunity.source_key != "seed",
-    ))
-    if real:
-        stmt = stmt.where(Opportunity.source_key != "seed")
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     pages = max(1, (total + 19) // 20)
     page = min(max(page, 1), pages)

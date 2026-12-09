@@ -29,7 +29,7 @@
   <button type="submit">Filter</button>
 </form>
 {% if not rows %}
-<p class="empty">No open jobs match that filter.</p>
+<p class="empty">{% if q or state or category %}No open jobs match that filter.{% else %}No open jobs for a 1 to 10 person shop today. We check Texas and Florida every morning.{% endif %}</p>
 {% endif %}
 <ul class="cards">
   {% for item in rows %}
