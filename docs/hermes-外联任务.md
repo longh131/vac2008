@@ -10,36 +10,30 @@
 
 交换目录：`C:\Users\yyhy0\Desktop\vac2008`
 
-- **Cursor：统筹、编程、定规则。** 改网站代码（`app/`、`jobs/`、`sources/`、`tests/`），并维护本任务书。**不得改** `外联记录.md`。
-- **Hermes：执行、运营、反馈。** 发信、查 Sent、查退信、追加账本、把运行中的问题写进账本。**只读本任务书，不得改、不得覆盖。** 不改代码，不发明新渠道，不改额度。
+- **共同目标：** 把 vac2008.com 做成能持续获客、能卖会员的站。流量和收入是工作成果，不是代码写完就停。
+- **Cursor：统筹、编程、运营策略。** 改网站代码（`app/`、`jobs/`、`sources/`、`tests/`），维护本任务书，看账本、看线上数据、决定下一轮产品与增长动作。**不得改** `外联记录.md`。
+- **Hermes：执行外联并反馈。** 发信、查 Sent、查退信、追加账本、把运行中妨碍获客或收入的问题写进账本。**只读本任务书，不得改、不得覆盖。** 不改代码，不发明新渠道，不改额度。
 - **唯一任务书：** `C:\Users\yyhy0\Desktop\vac2008\hermes-外联任务.md`（Cursor 写入，Hermes 只读）。
 - **唯一账本：** `C:\Users\yyhy0\Desktop\vac2008\外联记录.md`（Hermes 追加，Cursor 只读）。
 - 项目 `docs/` 里的同名文件是备份，不要当主文件用。
-- SMTP 密码只从 `C:\web\vac2008.com\.env` 的 `SMTP_PASSWORD` 读，不写进任何 md。
+- SMTP 密码只从 `C:\web\vac2008.com\.env` 的 `SMTP_PASSWORD` 读，不写进任何 md，也不要从别的路径猜。
 - 模型报 `402` 或余额不足：本轮停止，记「未运行」，不要换通道硬发。
 - 电脑休眠或 Hermes 没开：不补发。
 
-## 暂停到何时
+## 当前状态（2026-12-09）
 
-**外联仍暂停。** 恢复前各轮（含 2026-12-07 周一、2026-12-10 周四）一律记「本轮未发送：等待站内限流代码上线」。
+**外联恢复，但现在没有可写的标。** 周一/周四 08:00 America/Chicago 定时任务照跑。没有合格标就在账本追加「本轮未发送」和原因，不找店、不凑额度、不补发、不暂停任务。无合格标时，周二 Facebook 和周三公开回复同样空过。
 
-DNS 现状（2026-12-07 公网核对）：
+下一窗口：**2026-12-10 周四 08:00 America/Chicago**。
 
-- SPF：已有 `v=spf1 include:spf.qiye.aliyun.com -all`
-- DKIM：已发布 `default._domainkey` TXT（`v=DKIM1; k=rsa; p=...`），企业邮箱后台验证通过
-- DMARC：已发布 `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:contact@vac2008.com`
+DNS（已完成，不要改）：
 
-恢复外联的条件（剩下两条都满足才发）：
+- SPF：`v=spf1 include:spf.qiye.aliyun.com -all`
+- DKIM：`default._domainkey` TXT（`v=DKIM1; k=rsa; p=...`）
+- DMARC：`v=DMARC1; p=none; rua=mailto:contact@vac2008.com`
+- 不要改成 `p=quarantine` 或 `p=reject`。不要新开 `mail.vac2008.com` 分域。
 
-1. ~~用户发布 DKIM~~ **已完成。**
-2. 用户确认线上已部署带登录校验和限流的代码。
-3. 本任务书这里改成「外联恢复」，或用户明确说「可以恢复外联」。
-
-未恢复之前，定时任务可以触发，但只读站、读账本、读 Sent，**一封不发**。
-
-DNS（Cursor 做不了，用户已完成）：
-
-- SPF、DKIM、DMARC 均已发布。不要改成 `p=quarantine` 或 `p=reject`。不要新开 `mail.vac2008.com` 分域。
+站内发信（登录/日报）只走 465 SSL，450 当场再试 1 次。外联 SMTP 由 Hermes 发：450 最多再试 2 次，仍失败就本轮跳过。
 
 外联信也要带 `Date`、`Message-ID`、`Reply-To`、显示名 Kenny Long，链接单独一行，并加 `List-Unsubscribe`（可写 `mailto:contact@vac2008.com?subject=unsubscribe`）。
 
@@ -53,7 +47,7 @@ DNS（Cursor 做不了，用户已完成）：
    - info@happycouplescleaningservice.com（11-25 与 11-26 各一封）
    - CranesCoolingDaytona@gmail.com（11-25，对应已授标 /16）
    - office@dgmeyer.com（11-25，对应已授标 /16）
-5. `/16` 永远不发。`/25` 永远不发。
+5. `/16`、`/18`、`/25` 永远不发。
 
 ## 一次性配置
 
@@ -68,7 +62,7 @@ DNS（Cursor 做不了，用户已完成）：
 邮件用阿里云企业邮箱的第三方客户端密码发信。这是 SMTP 二次密码，不是网页登录密码，用户可以提供。按这个顺序取密码：
 
 1. 用户在对话里单独给你的客户端密码。
-2. 否则读取项目根目录 `.env` 的 `SMTP_PASSWORD`。这个文件不进 git。
+2. 否则只读 `C:\web\vac2008.com\.env` 的 `SMTP_PASSWORD`。这个文件不进 git。
 
 连不上就停止并说明原因，不要改用网页登录密码，也不要换别的 SMTP 主机。汇报里不写密码，也不要把密码抄进本文件。
 
@@ -103,22 +97,25 @@ Facebook、Reddit、Nextdoor、LinkedIn 都不提供密码。只用用户已经�
 2. 只用页面上真实写出的标题、城市、机构、工种、截止日期和摘要。不编造预算、电话、邮箱。
 3. 跳过 Sample、已进回收站、已过期、以及页面写明小团队难以承接的标。
 4. 跳过全市供货或物流标。自行车道隔离桩、滚筒运输不属于这次要找的小服务公司。
-5. 截止日期不足 7 天的标不新开外联。
-6. 佛州公告要打开官方文件核对。门户上的关闭日经常是合同预计生效日，不是递标日。Pine Hills 草坪标（/opportunities/25）密封标截止日期是 2026-11-06，网站上的 12 月 1 日是生效日。这条永远不发。
+5. 截止日期不足 7 天的标不新开外联。这里的截止日期是官方**递标日**，不是门户 End Date / NOI / 合同生效日。
+6. 佛州公告要打开官方文件核对。门户 `closeDate` / End Date 经常是预计 NOI 或合同生效日，不是递标日。只把门户 **Responses Open / responseDate** 当递标日。
 7. 摘要和官方文件不一致时，以官方文件为准。对不上就跳过，并告诉用户网站日期可能过时。
+8. 强制现场会已经开过、官方又拒绝补场的标，视为无法响应，**永不发**。
 
-当前可以拿来写的，以官方文件为准，不以页面旧日期为准：
+当前没有可写的标。这三条永远不发：
 
-- 保洁：Citrus 县卫生局三栋楼，/opportunities/18。官方截止 **2026-12-28 15:30 EST**（Addendum 4）。不参加强制现场会并签字即视为不响应。
-- 锅炉：代托纳海滩退伍军人护理院更换 Lochinvar 锅炉，/opportunities/16。**已截止并授标**（NOIA 2026-09-09 授予 NRG Hub Inc. / CA Mechanical）。页面上的 2027-02-01 不是递标日。**永远不发。**
+- `/opportunities/18` Citrus CHD 保洁。递标 **2026-12-14 14:30 EST**（Addendum 4）。门户 12-28 是预计 NOI 公告日，不是递标日。页面上的 Dec 17 是错的。强制现场会 **2026-10-29** 已过，Addendum 5 拒绝补场；不参会即不响应。**永远不发。**
+- `/opportunities/16` 代托纳锅炉。NOIA 2026-09-09 授予 NRG Hub Inc. / CA Mechanical。页面上的 2027-02-01 不是递标日。**永远不发。**
+- `/opportunities/25` Pine Hills 草坪。密封标 2026-11-06 已截止。**永远不发。**
 
-官方文件若显示已截止，那一条也不发。已发出的记录只看唯一账本 `C:\Users\yyhy0\Desktop\vac2008\外联记录.md`。
+已发出的记录只看唯一账本 `C:\Users\yyhy0\Desktop\vac2008\外联记录.md`。账本开头若仍写 docs 里的任务书路径，以桌面这份为准。
 
 ## 找谁
 
 只找招标所在都市圈、而且网站上写明在做同一种活的 1 到 10 人公司。
 
-- Citrus 保洁标只找 Citrus、水晶河、因弗内斯一带、页面写明做商业或诊所保洁的店。只做住宅的不发。
+- 没有合格开放标时，不找店、不写名单。
+- 以后若有新的 Citrus 商业保洁标，只找 Citrus、水晶河、因弗内斯一带、页面写明做商业或诊所保洁的店。只做住宅的不发。
 - 代托纳锅炉标已授标，不再找暖通/水管店。
 - 奥斯汀家用空调店不对空压机标，不写进名单。
 
@@ -131,7 +128,7 @@ Facebook、Reddit、Nextdoor、LinkedIn 都不提供密码。只用用户已经�
 - Caleb，Crane PHC，CranesCoolingDaytona@gmail.com（/16 已授标，过了冷却期也不发）
 - Steven，D.G. Meyer，office@dgmeyer.com（/16 已授标，过了冷却期也不发）
 
-恢复外联之后，只可另找 Citrus 商业保洁店，每轮最多 2 家，且不在上述名单里。找不到就少发，不准凑满额度，也不准改去发 /16。
+有合格开放标时，每轮最多新发 2 家，且不在上述名单里。找不到就少发或一封不发，不准凑满额度，也不准改去发 `/16`、`/18`、`/25`。
 
 ## 邮件
 
@@ -144,7 +141,7 @@ Facebook、Reddit、Nextdoor、LinkedIn 都不提供密码。只用用户已经�
 
 正文只包含：
 
-- 哪家政府机构、什么活、在哪个城市、页面上的截止日期
+- 哪家政府机构、什么活、在哪个城市、官方递标截止日期（Responses Open，不是页面旧日期，也不是门户 End Date）
 - 提醒对方以官方原文为准，补充文件会改日期
 - 一句说明你运营 Vendor Access Club，把长标书写成小公司能看懂的话
 - 这一条的免费摘要链接，例如 https://vac2008.com/opportunities/18

@@ -91,6 +91,17 @@ def test_login_reuses_link_within_fifteen_minutes(monkeypatch):
     assert second.text.count("/auth/verify?token=") >= 1
 
 
+def test_login_gmail_dots_reuse_the_same_mailbox(monkeypatch):
+    reset_limits()
+    sent = []
+    monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: sent.append(args[0]) or "smtp-not-configured")
+    first = client.post("/login", data={"email": "ovil.i.bir9.3.0@gmail.com"})
+    second = client.post("/login", data={"email": "ovilibir930@gmail.com"})
+    assert sent == ["ovilibir930@gmail.com"]
+    assert first.text.count("/auth/verify?token=") >= 1
+    assert second.text.count("/auth/verify?token=") >= 1
+
+
 def test_login_ip_limit(monkeypatch):
     reset_limits()
     monkeypatch.setattr("app.main.send_mail", lambda *args, **kwargs: "smtp-not-configured")

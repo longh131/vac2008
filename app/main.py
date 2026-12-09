@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import SessionLocal
 from app.limits import client_ip, remember_link, reuse_link, too_many_from_ip
-from app.mailer import block_email, is_blocked, read_unsub_token, send_mail, valid_login_email
+from app.mailer import block_email, canonical_email, is_blocked, read_unsub_token, send_mail, valid_login_email
 from app.models import CrawlRun, EmailLog, Favorite, LoginToken, Opportunity, Setting, Subscription, User
 from app.services import CATEGORIES, is_member, preview_draft, retire_expired
 
@@ -176,6 +176,7 @@ def create_app() -> FastAPI:
         if not valid_login_email(email):
             _flash(request, "Enter a real email address.")
             return RedirectResponse("/login", status_code=303)
+        email = canonical_email(email)
         if is_blocked(db, email):
             _flash(request, "We could not send the email. Try a different address.")
             return RedirectResponse("/login", status_code=303)

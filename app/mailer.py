@@ -36,6 +36,17 @@ def read_unsub_token(token: str) -> int | None:
         return None
 
 
+def canonical_email(value: str) -> str:
+    email = (value or "").strip().lower()
+    if email.count("@") != 1:
+        return email
+    local, domain = email.split("@")
+    if domain in {"gmail.com", "googlemail.com"}:
+        local = local.split("+", 1)[0].replace(".", "")
+        domain = "gmail.com"
+    return f"{local}@{domain}"
+
+
 def valid_login_email(value: str) -> bool:
     email = (value or "").strip()
     if not email or len(email) > 254 or email.count("@") != 1:
@@ -58,7 +69,7 @@ def valid_login_email(value: str) -> bool:
 
 
 def block_key(email: str) -> str:
-    digest = hashlib.sha256(email.strip().lower().encode()).hexdigest()
+    digest = hashlib.sha256(canonical_email(email).encode()).hexdigest()
     return f"mb:{digest}"
 
 
@@ -113,11 +124,7 @@ def _build_message(to: str, subject: str, body: str, extra_headers: dict[str, st
 
 
 def _send_once(message: EmailMessage) -> None:
-    if int(settings.smtp_port) == 465:
-        smtp = smtplib.SMTP_SSL(settings.smtp_host, int(settings.smtp_port), timeout=20)
-    else:
-        smtp = smtplib.SMTP(settings.smtp_host, int(settings.smtp_port), timeout=20)
-        smtp.starttls()
+    smtp = smtplib.SMTP_SSL(settings.smtp_host, int(settings.smtp_port), timeout=20)
     try:
         if settings.configured(settings.smtp_user):
             smtp.login(settings.smtp_user, settings.smtp_password)
@@ -127,7 +134,7 @@ def _send_once(message: EmailMessage) -> None:
 
 
 def send_mail(to: str, subject: str, body: str, extra_headers: dict[str, str] | None = None) -> str:
-    if not settings.smtp_host:
+    if not settings.smtp_host or int(settings.smtp_port) != 465:
         return "smtp-not-configured"
     message = _build_message(to, subject, body, extra_headers)
     last = "error"

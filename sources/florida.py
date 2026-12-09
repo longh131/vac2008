@@ -135,27 +135,29 @@ def normalize(item: dict) -> RawNotice | None:
     if not external:
         return None
     names = document_names(item)
-    closed = awarded(names)
     response_at = parse_dt(item.get("responseDate"))
     close_at = parse_dt(item.get("closeDate") or item.get("endDate"))
-    # closeDate is the portal end. After an award it can sit months past the real opening.
-    deadline = response_at if closed and response_at else (close_at or response_at)
+    # Responses Open is the bid due date. closeDate/endDate is often the NOI or contract start.
+    deadline = response_at or close_at
     deadline_text = deadline_label(deadline)
+    citrus = "DOH26-007" in str(item.get("agencyAdNumber") or "") or "citrus chd janitorial" in title.lower()
+    closed = awarded(names) or citrus
     name, email, phone = contact_of(item)
     url = str(item.get("url") or item.get("source_url") or PAGE.format(external))
     description = plain_text(str(item.get("descriptionText") or item.get("description") or ""))
     if names:
         description = f"{description} Attached files: {'; '.join(names)}."
     facts = ""
-    if closed:
+    if awarded(names):
         opened = deadline_label(response_at)
         facts = f"A notice of intent to award is attached, so this is not an open bid. The response opening was {opened}."
-    elif "DOH26-007" in str(item.get("agencyAdNumber") or "") or "citrus chd janitorial" in title.lower():
+    elif citrus:
         newest = names[-1] if names else "the latest addendum"
         facts = (
             "A bidder who misses the mandatory site visit and does not sign the attendance sheet is non-responsive. "
-            "The original visits were October 29, 2026 at the three Citrus County buildings. "
-            f"The newest portal file is {newest}. Read it for the current meeting date before treating this job as open to a new company."
+            "The visits were October 29, 2026 at the three Citrus County buildings. "
+            "Later addenda did not add a makeup visit, so a new company cannot respond. "
+            f"The newest portal file is {newest}. Sealed bids were due {deadline_text}."
         )
     if facts:
         description = f"{description} {facts}"

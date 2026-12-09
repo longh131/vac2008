@@ -61,7 +61,21 @@ def test_florida_award_is_closed_even_when_portal_end_is_later():
     assert "Aug 27, 2026, 3:00 PM ET" in notice.facts
 
 
-def test_florida_open_bid_keeps_portal_end_and_site_visit():
+def test_florida_bid_due_is_response_date_not_portal_end():
+    notice = normalize({
+        "advertisementId": 99,
+        "title": "Park restroom plumbing repair",
+        "status": "OPEN",
+        "type": "Invitation to Bid",
+        "closeDate": "2026-12-28T20:30:00.000+00:00",
+        "responseDate": "2026-12-14T19:30:00.000+00:00",
+    })
+    assert notice.closed is False
+    assert notice.deadline_at == datetime(2026, 12, 14, 19, 30)
+    assert notice.deadline_text == "Dec 14, 2026, 2:30 PM ET"
+
+
+def test_florida_citrus_missed_site_visit_is_closed():
     notice = normalize({
         "advertisementId": 17277,
         "title": "Citrus CHD Janitorial Services",
@@ -70,13 +84,14 @@ def test_florida_open_bid_keeps_portal_end_and_site_visit():
         "agencyAdNumber": "DOH26-007",
         "closeDate": "2026-12-28T20:30:00.000+00:00",
         "responseDate": "2026-12-14T19:30:00.000+00:00",
-        "docs": [{"fileName": "DOH26-007 ITB Addendum 4.pdf"}],
+        "docs": [{"fileName": "DOH26-007 ITB Addendum 5.pdf"}],
     })
-    assert notice.closed is False
-    assert notice.deadline_at == datetime(2026, 12, 28, 20, 30)
-    assert notice.deadline_text == "Dec 28, 2026, 3:30 PM ET"
+    assert notice.closed is True
+    assert notice.deadline_at == datetime(2026, 12, 14, 19, 30)
+    assert notice.deadline_text == "Dec 14, 2026, 2:30 PM ET"
     assert "mandatory site visit" in notice.facts
-    assert "Addendum 4" in notice.facts
+    assert "makeup" in notice.facts
+    assert "Addendum 5" in notice.facts
 
 
 def test_austin_html():
@@ -153,7 +168,7 @@ def test_fallback_does_not_invent_budget():
 
 
 def test_login_email_rejects_rfc_junk():
-    from app.mailer import valid_login_email
+    from app.mailer import canonical_email, valid_login_email
 
     assert valid_login_email("owner@example.com")
     assert valid_login_email("pat.smith@poshmaid.com")
@@ -162,6 +177,18 @@ def test_login_email_rejects_rfc_junk():
     assert not valid_login_email("trail.@gmail.com")
     assert not valid_login_email("nobody@localhost")
     assert not valid_login_email("a@" + "x" * 250 + ".com")
+    assert canonical_email("ovil.i.bir9.3.0@gmail.com") == "ovilibir930@gmail.com"
+    assert canonical_email("l.u.t.e.f.as.a.m.ud8.0@googlemail.com") == "lutefasamud80@gmail.com"
+    assert canonical_email("owner+tag@gmail.com") == "owner@gmail.com"
+    assert canonical_email("pat.smith@poshmaid.com") == "pat.smith@poshmaid.com"
+
+
+def test_send_mail_refuses_non_ssl_port(monkeypatch):
+    import app.mailer as mailer
+
+    monkeypatch.setattr(mailer.settings, "smtp_host", "smtp.qiye.aliyun.com")
+    monkeypatch.setattr(mailer.settings, "smtp_port", 587)
+    assert mailer.send_mail("owner@example.com", "s", "b") == "smtp-not-configured"
 
 
 def test_smtp_5xx_is_blocked_and_450_is_tempfail():
