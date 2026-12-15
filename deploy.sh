@@ -20,9 +20,13 @@ for _ in $(seq 1 30); do
     chmod 775 /opt/vac2008/logs || true
     touch /opt/vac2008/logs/crawl.log /opt/vac2008/logs/digest.log || true
     cron_tmp=$(mktemp)
-    (crontab -l 2>/dev/null || true) | grep -v "vac2008_web python -m jobs." | grep -v "^CRON_TZ=America/Chicago" > "$cron_tmp" || true
+    (crontab -l 2>/dev/null || true) \
+      | grep -v "vac2008_web python -m jobs." \
+      | grep -v "^CRON_TZ=America/Chicago" \
+      | grep -v "Ubuntu cron ignores" \
+      > "$cron_tmp" || true
     cat >> "$cron_tmp" <<'EOF'
-# Ubuntu cron ignores CRON_TZ. These UTC times are 05:30 and 07:00 America/Chicago while CST (UTC-6).
+# Ubuntu cron ignores CRON_TZ. Use UTC = Chicago CST +6h.
 30 11 * * * docker exec vac2008_web python -m jobs.crawl >> /opt/vac2008/logs/crawl.log 2>&1
 0 13 * * * docker exec vac2008_web python -m jobs.digest >> /opt/vac2008/logs/digest.log 2>&1
 EOF
