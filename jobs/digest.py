@@ -14,7 +14,7 @@ def run_digest(db: Session) -> str:
     since = datetime.utcnow() - timedelta(hours=36)
     notices = db.scalars(select(Opportunity).where(
         Opportunity.status == "active",
-        Opportunity.fit_score >= 60,
+        Opportunity.fit_score >= 50,
         Opportunity.published_at >= since,
     ).order_by(Opportunity.fit_score.desc()).limit(8)).all()
     if not notices:

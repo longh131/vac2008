@@ -16,16 +16,19 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --
 for _ in $(seq 1 30); do
   if docker exec vac2008_web curl -fsS http://localhost:8000/health >/dev/null; then
     echo "vac2008_web is up."
+    mkdir -p /opt/vac2008/logs
+    chmod 775 /opt/vac2008/logs || true
+    touch /opt/vac2008/logs/crawl.log /opt/vac2008/logs/digest.log || true
     cron_tmp=$(mktemp)
-    (crontab -l 2>/dev/null || true) | grep -v "vac2008_web python -m jobs." > "$cron_tmp" || true
+    (crontab -l 2>/dev/null || true) | grep -v "vac2008_web python -m jobs." | grep -v "^CRON_TZ=America/Chicago" > "$cron_tmp" || true
     cat >> "$cron_tmp" <<'EOF'
-CRON_TZ=America/Chicago
-30 5 * * * docker exec vac2008_web python -m jobs.crawl >> /opt/vac2008/logs/crawl.log 2>&1
-0 7 * * * docker exec vac2008_web python -m jobs.digest >> /opt/vac2008/logs/digest.log 2>&1
+# Ubuntu cron ignores CRON_TZ. These UTC times are 05:30 and 07:00 America/Chicago while CST (UTC-6).
+30 11 * * * docker exec vac2008_web python -m jobs.crawl >> /opt/vac2008/logs/crawl.log 2>&1
+0 13 * * * docker exec vac2008_web python -m jobs.digest >> /opt/vac2008/logs/digest.log 2>&1
 EOF
     crontab "$cron_tmp"
     rm -f "$cron_tmp"
-    echo "Daily crawl is scheduled for 5:30 America/Chicago."
+    echo "Daily crawl is scheduled for 11:30 UTC (05:30 America/Chicago during CST)."
     exit 0
   fi
   sleep 2

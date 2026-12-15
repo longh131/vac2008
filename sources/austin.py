@@ -1,5 +1,6 @@
 import html as html_lib
 import re
+import time
 from datetime import datetime
 from urllib.parse import urljoin
 
@@ -106,11 +107,23 @@ def parse_listing(html: str) -> list[RawNotice]:
     return notices
 
 
+def _get_with_retry(client: httpx.Client, url: str, timeout: float = 60, tries: int = 2):
+    last_exc: Exception | None = None
+    for attempt in range(tries):
+        try:
+            return client.get(url, timeout=timeout)
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 < tries:
+                time.sleep(2)
+    raise last_exc  # type: ignore[misc]
+
+
 def attach_contact(client: httpx.Client, notice: RawNotice) -> None:
     if notice.contact_email or "solicitation_details.cfm" not in notice.source_url:
         return
     try:
-        response = client.get(notice.source_url, timeout=25)
+        response = _get_with_retry(client, notice.source_url, timeout=60, tries=2)
     except Exception:
         return
     if response.status_code != 200:
@@ -139,10 +152,10 @@ def fetch(client: httpx.Client, limit: int = 24) -> tuple[list[RawNotice], str]:
     if robots_block(client, LIST_URL):
         return [], "Austin solicitations page disallows crawlers in robots.txt."
     try:
-        response = client.get(LIST_URL, timeout=25)
+        response = _get_with_retry(client, LIST_URL, timeout=60, tries=2)
         response.raise_for_status()
     except Exception as exc:
-        return [], f"Austin solicitations failed: {exc}"
+        return [], f"Austin solicitations failed after 2 tries (60s each): {exc}"
     if "html" not in response.headers.get("content-type", "").lower():
         return [], f"Austin page was not HTML: {snippet(response.text)}"
     notices = parse_listing(response.text)[:limit]

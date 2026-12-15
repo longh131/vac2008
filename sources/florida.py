@@ -198,7 +198,7 @@ def merge_detail(notice: RawNotice, item: dict) -> RawNotice:
     return notice
 
 
-def fetch(client: httpx.Client, limit: int = 12) -> tuple[list[RawNotice], str]:
+def fetch(client: httpx.Client, limit: int = 20) -> tuple[list[RawNotice], str]:
     try:
         response = client.post(LIST_URL, json=SEARCH_BODY, headers=HEADERS, timeout=25)
     except Exception as exc:
