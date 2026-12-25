@@ -148,7 +148,7 @@ def attach_contact(client: httpx.Client, notice: RawNotice) -> None:
             notice.contact_phone = phone.group(0)
 
 
-def fetch(client: httpx.Client, limit: int = 24) -> tuple[list[RawNotice], str]:
+def fetch(client: httpx.Client, limit: int = 40) -> tuple[list[RawNotice], str]:
     if robots_block(client, LIST_URL):
         return [], "Austin solicitations page disallows crawlers in robots.txt."
     try:

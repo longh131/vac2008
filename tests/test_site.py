@@ -53,6 +53,11 @@ def test_home_hides_expired_sample():
     assert "purchasing@" not in page.text
     assert "Replace the library" not in page.text
     assert "Nightly cleaning for a small county office" not in page.text
+    assert "Florida" in page.text
+    assert "Texas" in page.text
+    texas = client.get("/?state=TX")
+    assert texas.status_code == 200
+    assert "Texas" in texas.text
 
 
 def test_sitemap_lists_real_bids():

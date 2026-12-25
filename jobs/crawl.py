@@ -17,7 +17,7 @@ from sources.types import RawNotice
 UA = "VendorAccessClub/1.0 (+https://vac2008.com; public procurement summary)"
 # Public listing floor for a 1–10 person shop. Below this stays hidden.
 FIT_MIN = 50
-PICK_PER_SOURCE = 20
+PICK_PER_SOURCE = 40
 TOO_BIG = (
     "statewide", "prequalification", "design-build", "design build",
     "staff augmentation", "lobbyist", "aircraft", "million",
@@ -25,13 +25,72 @@ TOO_BIG = (
 SMB_WORDS = (
     "hvac", "plumb", "janitor", "custod", "landscape", "mowing", "lawn",
     "clean", "roof", "electrical", "repair", "maintenance", "pest",
-    "supply", "supplies", "delivery", "paint", "floor",
+    "supply", "supplies", "delivery", "paint", "floor", "door",
+)
+TRADE_RESCUE = (
+    "hvac", "plumb", "janitor", "custod", "mowing", "lawn", "door",
+    "paint", "roof", "electrical",
 )
 
 
 def too_big(notice: RawNotice) -> bool:
     blob = f"{notice.title} {notice.description}".lower()
     return any(word in blob for word in TOO_BIG)
+
+
+def notice_from_row(row: Opportunity) -> RawNotice:
+    return RawNotice(
+        source_key=row.source_key,
+        external_id=row.external_id,
+        source_url=row.source_url,
+        state=row.state,
+        agency=row.city_or_agency,
+        title=row.title_raw or row.title_clean,
+        description=row.raw_text or row.summary_plain or "",
+        deadline_at=row.deadline_at,
+        deadline_text=row.deadline_text or "",
+        contact_name=row.contact_name or "",
+        contact_email=row.contact_email or "",
+        contact_phone=row.contact_phone or "",
+    )
+
+
+def rescue_hidden(db: Session, run: CrawlRun) -> None:
+    """Re-score hidden trade jobs the model marked too low for a small shop."""
+    now = datetime.utcnow()
+    rows = db.scalars(select(Opportunity).where(
+        Opportunity.status == "hidden",
+        Opportunity.source_key != "seed",
+    )).all()
+    rescued = 0
+    for row in rows:
+        if rescued >= 12:
+            break
+        if row.deadline_at and row.deadline_at < now:
+            continue
+        blob = f"{row.title_raw} {row.title_clean} {row.summary_plain}".lower()
+        if any(word in blob for word in TOO_BIG):
+            continue
+        if not any(word in blob for word in TRADE_RESCUE):
+            continue
+        if row.fit_score >= FIT_MIN:
+            row.status = "active"
+            row.updated_at = now
+            rescued += 1
+            continue
+        card = enrich(notice_from_row(row))
+        row.fit_score = card["fit_score"]
+        row.fit_reason = card["fit_reason"]
+        row.summary_plain = card["summary_plain"]
+        row.category = card["category"]
+        row.ai_status = card["ai_status"]
+        row.updated_at = now
+        if card["fit_score"] >= FIT_MIN:
+            row.status = "active"
+            rescued += 1
+        run.updated += 1
+        time.sleep(0.4)
+    db.commit()
 
 
 def rank(notices: list[RawNotice], limit: int) -> list[RawNotice]:
@@ -181,6 +240,7 @@ def run_crawl(db: Session) -> CrawlRun:
     from app.services import retire_expired
 
     retire_expired(db)
+    rescue_hidden(db, run)
     run.error = "\n".join(errors)[:4000]
     run.finished_at = datetime.utcnow()
     db.commit()

@@ -198,31 +198,64 @@ def merge_detail(notice: RawNotice, item: dict) -> RawNotice:
     return notice
 
 
-def fetch(client: httpx.Client, limit: int = 20) -> tuple[list[RawNotice], str]:
-    try:
-        response = client.post(LIST_URL, json=SEARCH_BODY, headers=HEADERS, timeout=25)
-    except Exception as exc:
-        return [], f"Florida search failed: {exc}"
-    content_type = response.headers.get("content-type", "")
-    if response.status_code >= 400 or "json" not in content_type:
-        return [], f"Florida search HTTP {response.status_code}: {snippet(response.text)}"
-    try:
-        payload = response.json()
-    except Exception as exc:
-        return [], f"Florida search was not JSON ({exc}): {snippet(response.text)}"
-    if isinstance(payload, dict) and payload.get("errorMessage"):
-        return [], f"Florida search error: {snippet(str(payload.get('errorMessage')))}"
-    found: list[dict] = []
-    find_records(payload, found)
+def _search_page(client: httpx.Client, page: int) -> tuple[dict | list | None, str]:
+    body = dict(SEARCH_BODY)
+    body["page"] = page
+    last_error = ""
+    for attempt in range(2):
+        try:
+            response = client.post(LIST_URL, json=body, headers=HEADERS, timeout=40)
+        except Exception as exc:
+            last_error = f"Florida search failed: {exc}"
+            time.sleep(2)
+            continue
+        content_type = response.headers.get("content-type", "")
+        if response.status_code >= 400 or "json" not in content_type:
+            last_error = f"Florida search HTTP {response.status_code}: {snippet(response.text)}"
+            time.sleep(2)
+            continue
+        try:
+            payload = response.json()
+        except Exception as exc:
+            last_error = f"Florida search was not JSON ({exc}): {snippet(response.text)}"
+            time.sleep(2)
+            continue
+        if isinstance(payload, dict) and payload.get("errorMessage"):
+            return None, f"Florida search error: {snippet(str(payload.get('errorMessage')))}"
+        return payload, ""
+    return None, last_error
+
+
+def fetch(client: httpx.Client, limit: int = 60) -> tuple[list[RawNotice], str]:
     notices = []
-    for item in found:
-        notice = normalize(item)
-        if notice:
-            notices.append(notice)
-        if len(notices) >= limit:
+    seen = set()
+    last_error = ""
+    for page in range(1, 5):
+        payload, error = _search_page(client, page)
+        if error:
+            last_error = error
+            if page == 1:
+                return [], error
             break
+        found: list[dict] = []
+        find_records(payload, found)
+        if not found:
+            break
+        added = 0
+        for item in found:
+            notice = normalize(item)
+            if not notice or notice.external_id in seen:
+                continue
+            seen.add(notice.external_id)
+            notices.append(notice)
+            added += 1
+            if len(notices) >= limit:
+                break
+        if len(notices) >= limit or added == 0:
+            break
+        time.sleep(1)
     if not notices:
-        return [], f"Florida search returned no open bids this parser kept: {snippet(response.text)}"
+        return [], last_error or "Florida search returned no open bids this parser kept"
     detailed = []
     for index, notice in enumerate(notices):
         if index:

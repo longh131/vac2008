@@ -66,14 +66,28 @@ def create_app() -> FastAPI:
     @app.get("/")
     def home(request: Request, state: str = "", category: str = "", q: str = "", page: int = 1):
         db = _db(request)
-        rows, page, pages = _listing(db, state, category, q, page)
+        state = state if state in {"TX", "FL"} else ""
         filters = urlencode({key: value for key, value in {
-            "state": state if state in {"TX", "FL"} else "",
+            "state": state,
             "category": category if category in CATEGORIES else "",
             "q": q.strip(),
         }.items() if value})
+        regions = []
+        rows, page, pages = [], 1, 1
+        if state:
+            rows, page, pages = _listing(db, state, category, q, page)
+        else:
+            for code, label in (("FL", "Florida"), ("TX", "Texas")):
+                region_rows, _, region_pages = _listing(db, code, category, q, 1)
+                regions.append({
+                    "code": code,
+                    "label": label,
+                    "rows": region_rows,
+                    "more": region_pages > 1,
+                })
         return _render(request, "home.html", {
             "rows": rows,
+            "regions": regions,
             "state": state,
             "category": category,
             "q": q,
